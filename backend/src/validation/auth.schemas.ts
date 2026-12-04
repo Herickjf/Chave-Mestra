@@ -21,6 +21,7 @@ export const registerSchema = z
   .strict();
 
 export const loginSchema = z.object({ email: emailSchema, authKey }).strict();
+export const demoHashSchema = z.object({ authKey }).strict();
 export const preloginSchema = z.object({ email: emailSchema }).strict();
 
 export const changePasswordSchema = z

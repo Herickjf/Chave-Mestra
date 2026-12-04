@@ -13,7 +13,8 @@ export class TamperError extends Error {
     this.name = 'TamperError';
   }
 }
-const aad = (userId: string, itemId: string) => utf8(`vaultzero/item/v1|${userId}|${itemId}`);
+export const itemAad = (userId: string, itemId: string) => `vaultzero/item/v1|${userId}|${itemId}`;
+const aad = (userId: string, itemId: string) => utf8(itemAad(userId, itemId));
 export async function encryptItem(
   item: ItemPlain,
   vaultKey: CryptoKey,

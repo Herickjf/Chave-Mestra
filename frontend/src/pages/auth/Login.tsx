@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, ShieldQuestion } from 'lucide-react';
 import { useSession } from '../../state/SessionContext';
 import { Alert } from '../../components/Alert';
 import { PasswordInput } from '../../components/PasswordInput';
@@ -58,6 +58,9 @@ export function Login() {
         </button>
       </form>
       <GuestEntry />
+      <Link to="/como-funciona" className="text-button explore-link">
+        <ShieldQuestion size={17} /> Como funciona nossa segurança?
+      </Link>
       <p className="auth-switch">
         Primeira vez aqui? <Link to="/register">Criar conta</Link>
       </p>

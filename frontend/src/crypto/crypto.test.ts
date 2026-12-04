@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { deriveKeys } from './kdf';
-import { createVaultKey, rewrapVaultKey, unwrapVaultKey } from './vault';
+import { deriveKeys, inspectKeyDerivation } from './kdf';
+import {
+  createVaultKey,
+  importVaultKey,
+  rewrapVaultKey,
+  unwrapVaultKey,
+  wrapVaultKey,
+} from './vault';
 import { decryptItem, encryptItem, TamperError } from './items';
 import { defaultGenerator, generatePassword, randomIndex } from './generator';
 import { randomBytes } from './encoding';
@@ -77,6 +83,22 @@ describe('contrato criptográfico', () => {
     await expect(
       unwrapVaultKey(changed.wrapped, changed.iv, oldKeys.kek, userId),
     ).rejects.toThrow();
+  }, 20_000);
+  it('a inspeção educativa reproduz exatamente a derivação real', async () => {
+    const userId = crypto.randomUUID();
+    const salt = randomBytes(16);
+    const real = await deriveKeys('senha mestra de demonstração', salt);
+    const inspected = await inspectKeyDerivation('senha mestra de demonstração', salt);
+    expect(inspected.authKey).toEqual(real.authKey);
+    expect(inspected.masterKeyBytes).toHaveLength(32);
+    expect(inspected.kek.extractable).toBe(false);
+    const raw = randomBytes(32);
+    const { wrapped, iv } = await wrapVaultKey(raw, inspected.kek, userId);
+    const recovered = await unwrapVaultKey(wrapped, iv, real.kek, userId);
+    const itemId = crypto.randomUUID();
+    const item = { title: 'Demo', url: '', username: 'ana', password: 'x', notes: '' };
+    const blob = await encryptItem(item, await importVaultKey(raw), userId, itemId);
+    expect(await decryptItem(blob, recovered, userId, itemId)).toEqual(item);
   }, 20_000);
 });
 

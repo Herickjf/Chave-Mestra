@@ -6,6 +6,7 @@ import { Register } from './pages/auth/Register';
 import { Vault } from './pages/vault/Vault';
 import { Generator } from './pages/Generator';
 import { Settings } from './pages/settings/Settings';
+import { CryptoFlow } from './pages/explore/CryptoFlow';
 import './styles/index.css';
 import { ClipboardNotice } from './components/ClipboardNotice';
 
@@ -55,6 +56,8 @@ export default function App() {
               </Guard>
             }
           />
+          {/* Pública: não exige sessão e não lê nem grava dados do cofre. */}
+          <Route path="/como-funciona" element={<CryptoFlow />} />
           <Route path="*" element={<Navigate to="/vault" replace />} />
         </Routes>
       </SessionProvider>

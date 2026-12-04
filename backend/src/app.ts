@@ -10,6 +10,7 @@ import { createAuthMiddleware } from './middleware/auth.js';
 import { requireRequestedWith } from './middleware/csrf.js';
 import { createErrorHandler } from './middleware/errors.js';
 import { createAuthRouter } from './routes/auth.routes.js';
+import { createDemoRouter } from './routes/demo.routes.js';
 import { createHealthRouter } from './routes/health.routes.js';
 import { createVaultRouter } from './routes/vault.routes.js';
 import { createAuthService } from './services/auth.service.js';
@@ -56,6 +57,7 @@ export async function createApp(config: Config, pool: pg.Pool, logDestination?: 
   app.use('/api', createHealthRouter(pool));
   app.use('/api/auth', createAuthRouter(config, auth, sessions, requireAuth));
   app.use('/api/vault', createVaultRouter(vault, requireAuth));
+  app.use('/api/demo', createDemoRouter(config, auth));
   app.use(createErrorHandler(log));
 
   return app;

@@ -182,7 +182,19 @@ export async function createAuthService(
     }
   }
 
-  return { register, prelogin, login, me, changePassword };
+  /** Visualização educativa: mesmo Argon2id do cadastro, sem tocar no banco. */
+  async function previewAuthHash(authKey: string) {
+    return {
+      hash: await argon2.hash(fromBase64Url(authKey), argonOptions),
+      params: {
+        memoryKiB: argonOptions.memoryCost,
+        timeCost: argonOptions.timeCost,
+        parallelism: argonOptions.parallelism,
+      },
+    };
+  }
+
+  return { register, prelogin, login, me, changePassword, previewAuthHash };
 }
 
 export type AuthService = Awaited<ReturnType<typeof createAuthService>>;

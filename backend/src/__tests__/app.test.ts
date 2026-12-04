@@ -259,6 +259,25 @@ describe('API e limites de autorização', () => {
     expect(unknown.status).toBe(401);
     expect(wrong.body).toEqual(unknown.body);
   });
+  it('gera hash Argon2id de demonstração sem persistir nada', async () => {
+    const count = async () =>
+      Number((await pool.query('SELECT count(*) FROM users')).rows[0].count);
+    const before = await count();
+    const authKey = fakeKey();
+    const response = await supertest(app).post('/api/demo/argon2').set(header).send({ authKey });
+    expect(response.status).toBe(200);
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body.hash).toMatch(/^\$argon2id\$v=19\$m=\d+,t=\d+,p=1\$/);
+    expect(response.body.hash).not.toContain(authKey);
+    expect(response.body.params.memoryKiB).toBe(config.ARGON2_MEMORY_KIB);
+    expect(await count()).toBe(before);
+    expect(logs.join('')).not.toContain(authKey);
+    for (const body of [{}, { authKey: 'curta' }, { authKey, extra: 1 }])
+      expect((await supertest(app).post('/api/demo/argon2').set(header).send(body)).status).toBe(
+        400,
+      );
+    expect((await supertest(app).post('/api/demo/argon2').send({ authKey })).status).toBe(403);
+  });
   it('isola itens por usuário e aplica versionamento otimista', async () => {
     const a = await createUser(`${randomUUID()}@example.com`);
     const b = await createUser(`${randomUUID()}@example.com`);
