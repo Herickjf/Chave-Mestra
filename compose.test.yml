@@ -1,0 +1,41 @@
+# Ambiente descartável; nenhum volume ou credencial do Compose da aplicação.
+services:
+  db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: vaultzero_acceptance
+      POSTGRES_USER: acceptance
+      POSTGRES_PASSWORD: acceptance-only-password
+    ports: ["127.0.0.1:55441:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    volumes:
+      - ./database/scripts:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U acceptance -d vaultzero_acceptance"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+  api:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgres://acceptance:acceptance-only-password@db:5432/vaultzero_acceptance
+      PRELOGIN_SECRET: acceptance-only-secret-at-least-32-characters
+      ALLOWED_ORIGIN: https://localhost:9443
+      NODE_ENV: production
+      AUTH_RATE_LIMIT: 1000
+    depends_on:
+      db:
+        condition: service_healthy
+  web:
+    build: ./frontend
+    depends_on:
+      api:
+        condition: service_healthy
+  gateway:
+    image: caddy:2-alpine
+    ports: ["127.0.0.1:9443:443"]
+    volumes:
+      - ./infra/Caddyfile.dev:/etc/caddy/Caddyfile:ro
+    depends_on:
+      web:
+        condition: service_healthy

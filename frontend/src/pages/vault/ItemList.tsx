@@ -12,6 +12,8 @@ type Props = {
   message: string;
   onQueryChange: (query: string) => void;
   onSelect: (id: string) => void;
+  recovery?: 'reload' | 'save' | 'remove' | 'conflict' | null;
+  onRetry: () => Promise<void>;
 };
 
 export function ItemList({
@@ -24,6 +26,8 @@ export function ItemList({
   message,
   onQueryChange,
   onSelect,
+  recovery,
+  onRetry,
 }: Props) {
   return (
     <section className="panel vault-panel">
@@ -46,6 +50,19 @@ export function ItemList({
         />
       </div>
       {error && <Alert>{error}</Alert>}
+      {recovery && recovery !== 'save' && (
+        <button
+          className="button secondary"
+          type="button"
+          disabled={loading}
+          onClick={() => void onRetry()}
+        >
+          {recovery === 'conflict' ? 'Recarregar item' : 'Tentar novamente'}
+        </button>
+      )}
+      {recovery === 'save' && (
+        <p role="status">Seu formulário foi preservado. Tente salvar novamente.</p>
+      )}
       {message && <Alert kind="success">{message}</Alert>}
       <div className="item-list">
         {loading ? (

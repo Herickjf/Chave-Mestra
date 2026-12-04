@@ -110,7 +110,7 @@ export class SimulatedServer {
           account.lockedUntil = this.sessions.now + minutes * 60_000;
         }
       }
-      throw new SimulatedHttpError(locked ? 429 : 401, 'invalid_credentials');
+      throw new SimulatedHttpError(401, 'invalid_credentials');
     }
 
     account.failedAttempts = 0;

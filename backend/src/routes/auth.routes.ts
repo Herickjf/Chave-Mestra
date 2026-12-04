@@ -23,7 +23,7 @@ export function createAuthRouter(
 ) {
   const router = Router();
   // Login e prelogin compartilham a mesma janela de tentativas por IP.
-  const authLimiter = createAuthLimiter();
+  const authLimiter = createAuthLimiter(config.AUTH_RATE_LIMIT);
 
   router.post(
     '/register',

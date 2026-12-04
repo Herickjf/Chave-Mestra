@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
-import { api, type StoredItem } from '../../api/client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api, ApiError, type StoredItem } from '../../api/client';
 import { fromBase64Url, toBase64Url } from '../../crypto/encoding';
 import { decryptItem, encryptItem, type ItemPlain, TamperError } from '../../crypto/items';
 import { errorText } from '../../utils/errors';
@@ -21,10 +21,16 @@ export function useVault({
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [recovery, setRecovery] = useState<'reload' | 'save' | 'remove' | 'conflict' | null>(null);
+  const [formVersion, setFormVersion] = useState(0);
+  const live = useRef(true);
+  const loadingVersion = useRef(0);
   const [reveal, setReveal] = useState(false);
   const load = async () => {
+    const version = ++loadingVersion.current;
     setLoading(true);
     setError('');
+    setRecovery(null);
     try {
       const stored = guest ? guestItems : await api<StoredItem[]>('/vault/items');
       const opened = await Promise.all(
@@ -40,20 +46,30 @@ export function useVault({
               ),
             };
           } catch (e) {
-            if (e instanceof TamperError) return { ...item, tampered: true };
+            if (e instanceof TamperError || e instanceof DOMException)
+              return { ...item, tampered: true };
             throw e;
           }
         }),
       );
+      if (!live.current || version !== loadingVersion.current) return;
       setItems(opened);
+      setSelected((id) => (opened.some((item) => item.id === id) ? id : null));
     } catch (e) {
+      if (!live.current || version !== loadingVersion.current) return;
       setError(errorText(e));
+      if (!(e instanceof ApiError && e.status === 401)) setRecovery('reload');
     } finally {
-      setLoading(false);
+      if (live.current && version === loadingVersion.current) setLoading(false);
     }
   };
   useEffect(() => {
+    live.current = true;
     void load();
+    return () => {
+      live.current = false;
+      loadingVersion.current += 1;
+    };
   }, [userId, vaultKey]);
   const filtered = useMemo(
     () =>
@@ -65,10 +81,40 @@ export function useVault({
     [items, query],
   );
   const active = items.find((item) => item.id === selected);
+  const handleError = async (e: unknown, action: 'save' | 'remove') => {
+    if (!live.current) return;
+    if (e instanceof ApiError && e.status === 401) return;
+    if (e instanceof ApiError && [403, 404].includes(e.status)) {
+      setEditing(false);
+      setCreating(false);
+      setSelected(null);
+      await load();
+      if (live.current) setError('Não foi possível acessar este item. A lista foi atualizada.');
+      return;
+    }
+    setError(errorText(e));
+    setRecovery(e instanceof ApiError && e.status === 409 ? 'conflict' : action);
+  };
+  const reload = async () => {
+    if (
+      (editing || creating) &&
+      !window.confirm('Recarregar as credenciais e descartar as alterações não salvas?')
+    )
+      return;
+    setEditing(false);
+    setCreating(false);
+    setReveal(false);
+    setFormVersion((value) => value + 1);
+    await load();
+  };
   const save = async (plain: ItemPlain) => {
+    setError('');
+    setRecovery(null);
+    setMessage('');
     try {
       const id = creating ? crypto.randomUUID() : active!.id;
       const encrypted = await encryptItem(plain, vaultKey, userId, id);
+      if (!live.current) return;
       const body = {
         id,
         iv: toBase64Url(encrypted.iv),
@@ -92,30 +138,35 @@ export function useVault({
           creating ? body : { iv: body.iv, ciphertext: body.ciphertext, version: body.version },
         );
       }
+      if (!live.current) return;
       setCreating(false);
       setEditing(false);
       setSelected(id);
       setMessage('Credencial salva com segurança.');
       if (!guest) await load();
     } catch (e) {
-      setError(errorText(e));
+      await handleError(e, 'save');
     }
   };
   const remove = async () => {
     if (!active || !window.confirm('Excluir esta credencial? Essa ação não pode ser desfeita.'))
       return;
     try {
+      setError('');
+      setRecovery(null);
+      setMessage('');
       if (guest) {
         deleteGuestItem(active.id);
         setItems((current) => current.filter((item) => item.id !== active.id));
       } else {
         await api(`/vault/items/${active.id}`, 'DELETE');
       }
+      if (!live.current) return;
       setSelected(null);
       setMessage('Credencial excluída.');
       if (!guest) await load();
     } catch (e) {
-      setError(errorText(e));
+      await handleError(e, 'remove');
     }
   };
 
@@ -133,6 +184,9 @@ export function useVault({
     message,
     setMessage,
     error,
+    recovery,
+    reload,
+    formVersion,
     reveal,
     setReveal,
     filtered,

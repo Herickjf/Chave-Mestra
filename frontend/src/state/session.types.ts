@@ -7,6 +7,8 @@ export type Session =
 
 export type SessionContextValue = {
   session: Session;
+  sessionNotice: string;
+  logoutFailed: boolean;
   guestItems: StoredItem[];
   startGuest: () => Promise<void>;
   saveGuestItem: (item: StoredItem) => void;

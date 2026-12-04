@@ -7,11 +7,13 @@ import { Vault } from './pages/vault/Vault';
 import { Generator } from './pages/Generator';
 import { Settings } from './pages/settings/Settings';
 import './styles/index.css';
+import { ClipboardNotice } from './components/ClipboardNotice';
 
 export default function App() {
   return (
     <BrowserRouter>
       <SessionProvider>
+        <ClipboardNotice />
         <Routes>
           <Route
             path="/login"

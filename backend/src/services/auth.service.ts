@@ -89,8 +89,8 @@ export async function createAuthService(
     if (!user || !valid || locked) {
       if (user && !locked) await recordFailedAttempt(user.id);
 
-      log.warn({ event: 'login_failed', userId: user?.id });
-      throw new HttpError(locked ? 429 : 401, 'invalid_credentials');
+      log.warn({ event: locked ? 'login_blocked' : 'login_failed', userId: user?.id });
+      throw new HttpError(401, 'invalid_credentials');
     }
 
     await pool.query('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = $1', [

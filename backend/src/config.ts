@@ -10,6 +10,7 @@ const schema = z.object({
   ARGON2_TIME_COST: z.coerce.number().int().min(2).default(2),
   SESSION_IDLE_MIN: z.coerce.number().int().min(1).default(30),
   SESSION_ABSOLUTE_HOURS: z.coerce.number().int().min(1).default(8),
+  AUTH_RATE_LIMIT: z.coerce.number().int().min(1).max(10000).default(20),
 });
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env) {

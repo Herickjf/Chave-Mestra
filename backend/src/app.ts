@@ -3,7 +3,8 @@ import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
 import type pg from 'pg';
-import pino from 'pino';
+import type { DestinationStream } from 'pino';
+import { createLogger } from './utils/logger.js';
 import type { Config } from './config.js';
 import { createAuthMiddleware } from './middleware/auth.js';
 import { requireRequestedWith } from './middleware/csrf.js';
@@ -16,9 +17,9 @@ import { createSessionService } from './services/session.service.js';
 import { createVaultService } from './services/vault.service.js';
 
 /** Compõe a aplicação; regras de negócio e SQL ficam em services/. */
-export async function createApp(config: Config, pool: pg.Pool) {
+export async function createApp(config: Config, pool: pg.Pool, logDestination?: DestinationStream) {
   const app = express();
-  const log = pino({ redact: ['req.headers.cookie', 'req.headers.authorization'] });
+  const log = createLogger(logDestination);
   const sessions = createSessionService(config, pool);
   const auth = await createAuthService(config, pool, sessions, log);
   const vault = createVaultService(pool);
@@ -27,6 +28,19 @@ export async function createApp(config: Config, pool: pg.Pool) {
   // Caddy e Nginx são os dois proxies entre o navegador e a API.
   app.set('trust proxy', 2);
   app.disable('x-powered-by');
+  app.use((request, response, next) => {
+    // Lista explícita de campos: nunca registrar URL, query, headers ou corpo.
+    response.on('finish', () =>
+      log.info({
+        event: 'request',
+        method: request.method,
+        status: response.statusCode,
+        ip: request.ip,
+        userId: response.locals.userId,
+      }),
+    );
+    next();
+  });
   app.use(
     helmet({
       contentSecurityPolicy: {

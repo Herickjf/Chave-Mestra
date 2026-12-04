@@ -92,9 +92,9 @@ export const bruteForce: Scenario = {
     }
     await expectFailure(
       report,
-      'A conta bloqueada passa a retornar 429.',
+      'A conta bloqueada mantém a resposta genérica 401.',
       () => server.login(EMAIL, wrongAuthKey, 'account-demo'),
-      status(429),
+      status(401),
     );
     server.sessions.advance(1);
     report.trace(

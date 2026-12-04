@@ -1,19 +1,22 @@
 import { useState, type FormEvent } from 'react';
 import { Eye, EyeOff, Shuffle } from 'lucide-react';
 import type { ItemPlain } from '../../crypto/items';
-import { defaultGenerator, generatePassword } from '../../crypto/generator';
+import { GeneratorDialog } from '../../components/GeneratorDialog';
 export function ItemForm({
   initial,
   onSave,
   onCancel,
+  retry = false,
 }: {
   initial: ItemPlain;
   onSave: (item: ItemPlain) => Promise<void>;
   onCancel: () => void;
+  retry?: boolean;
 }) {
   const [item, setItem] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [show, setShow] = useState(false);
+  const [generatorOpen, setGeneratorOpen] = useState(false);
   const change = (field: keyof ItemPlain, value: string) =>
     setItem((v) => ({ ...v, [field]: value }));
   const submit = async (e: FormEvent) => {
@@ -78,13 +81,18 @@ export function ItemForm({
           </button>
         </div>
       </label>
-      <button
-        type="button"
-        className="text-button"
-        onClick={() => change('password', generatePassword(defaultGenerator).password)}
-      >
+      <button type="button" className="text-button" onClick={() => setGeneratorOpen(true)}>
         <Shuffle size={16} /> Gerar senha forte
       </button>
+      {generatorOpen && (
+        <GeneratorDialog
+          onClose={() => setGeneratorOpen(false)}
+          onUse={(password) => {
+            change('password', password);
+            setGeneratorOpen(false);
+          }}
+        />
+      )}
       <label>
         Notas
         <textarea
@@ -100,7 +108,7 @@ export function ItemForm({
           Cancelar
         </button>
         <button className="button primary" disabled={busy}>
-          {busy ? 'Salvando…' : 'Salvar credencial'}
+          {busy ? 'Salvando…' : retry ? 'Tentar salvar novamente' : 'Salvar credencial'}
         </button>
       </div>
     </form>

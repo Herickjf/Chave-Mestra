@@ -16,7 +16,8 @@ export async function deriveKeys(
       {
         name: 'PBKDF2',
         hash: 'SHA-256',
-        salt: salt as BufferSource, iterations
+        salt: salt as BufferSource,
+        iterations,
       },
       passwordKey,
       256,

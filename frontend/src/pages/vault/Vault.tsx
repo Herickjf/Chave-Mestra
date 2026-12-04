@@ -76,14 +76,18 @@ function VaultContents(props: VaultSession) {
           message={vault.message}
           onQueryChange={vault.setQuery}
           onSelect={selectItem}
+          recovery={vault.recovery}
+          onRetry={vault.recovery === 'remove' ? vault.remove : vault.reload}
         />
         <aside className="detail-column">
           <section className="panel detail-panel">
             {vault.creating || (vault.editing && vault.active?.plain) ? (
               <ItemForm
+                key={`${vault.creating ? 'new' : vault.active!.id}:${vault.formVersion}`}
                 initial={vault.creating ? emptyItem : vault.active!.plain!}
                 onSave={vault.save}
                 onCancel={cancelEditing}
+                retry={vault.recovery === 'save'}
               />
             ) : vault.active ? (
               <ItemDetail

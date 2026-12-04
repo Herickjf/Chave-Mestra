@@ -9,6 +9,7 @@ import { migrate } from '../db/migrate.js';
 const config = loadConfig();
 const pool = createPool(config);
 let app: Awaited<ReturnType<typeof createApp>>;
+let logs: string[] = [];
 const header = { 'X-Requested-With': 'vaultzero' };
 const fakeKey = () => randomBytes(32).toString('base64url');
 const createUser = async (email: string) => {
@@ -36,13 +37,125 @@ beforeAll(async () => {
 
 // Cada cenário tem seu próprio contador de rate limit; os dados usam UUIDs exclusivos.
 beforeEach(async () => {
-  app = await createApp(config, pool);
+  logs = [];
+  app = await createApp(config, pool, {
+    write: (line) => {
+      logs.push(line);
+    },
+  });
 });
 afterAll(async () => {
   await pool.end();
 });
 
 describe('API e limites de autorização', () => {
+  it('renova a inatividade sem prolongar o teto e rejeita sessões expiradas', async () => {
+    const active = await createUser(`${randomUUID()}@example.com`);
+    await pool.query(
+      "UPDATE sessions SET last_seen_at = now() - interval '10 minutes' WHERE user_id = $1",
+      [active.id],
+    );
+    const before = (await pool.query('SELECT * FROM sessions WHERE user_id = $1', [active.id]))
+      .rows[0];
+    expect((await supertest(app).get('/api/auth/me').set('Cookie', active.cookie)).status).toBe(
+      200,
+    );
+    const after = (await pool.query('SELECT * FROM sessions WHERE user_id = $1', [active.id]))
+      .rows[0];
+    expect(after.last_seen_at.getTime()).toBeGreaterThan(before.last_seen_at.getTime());
+    expect(after.expires_at).toEqual(before.expires_at);
+    await pool.query(
+      "UPDATE sessions SET last_seen_at = now() - ($2::int * interval '1 minute') WHERE user_id = $1",
+      [active.id, config.SESSION_IDLE_MIN + 1],
+    );
+    expect((await supertest(app).get('/api/auth/me').set('Cookie', active.cookie)).status).toBe(
+      401,
+    );
+    const absolute = await createUser(`${randomUUID()}@example.com`);
+    await pool.query(
+      "UPDATE sessions SET created_at = now() - interval '9 hours', expires_at = now() - interval '1 hour', last_seen_at = now() WHERE user_id = $1",
+      [absolute.id],
+    );
+    expect(
+      (await supertest(app).get('/api/vault/items').set('Cookie', absolute.cookie)).status,
+    ).toBe(401);
+  });
+
+  it('limita login e prelogin por IP e informa Retry-After', async () => {
+    for (let attempt = 0; attempt < 20; attempt++) {
+      expect(
+        (
+          await supertest(app)
+            .post('/api/auth/prelogin')
+            .set(header)
+            .send({ email: 'missing@example.com' })
+        ).status,
+      ).toBe(200);
+    }
+    const limited = await supertest(app)
+      .post('/api/auth/login')
+      .set(header)
+      .send({ email: 'missing@example.com', authKey: fakeKey() });
+    expect(limited.status).toBe(429);
+    expect(limited.body).toEqual({ error: 'rate_limited' });
+    expect(Number(limited.headers['retry-after'])).toBeGreaterThan(0);
+  });
+
+  it('rejeita SQL injection, campos extras e corpo excessivo sem expor dados nos logs', async () => {
+    const user = await createUser(`${randomUUID()}@example.com`);
+    const before = (await pool.query('SELECT count(*) FROM users')).rows[0].count;
+    const injection = await supertest(app)
+      .post('/api/auth/login')
+      .set(header)
+      .send({ email: "' OR 1=1; DROP TABLE users; --", authKey: fakeKey() });
+    expect(injection.status).toBe(400);
+    expect((await pool.query('SELECT count(*) FROM users')).rows[0].count).toBe(before);
+    const secret = 'PRIVATE-CANARY-NOT-FOR-LOGS';
+    expect(
+      (
+        await supertest(app)
+          .post('/api/vault/items')
+          .set(header)
+          .set('Cookie', user.cookie)
+          .set('Authorization', secret)
+          .send({ title: secret, password: secret })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await supertest(app)
+          .post('/api/auth/login')
+          .set(header)
+          .send({ email: 'a@example.com', authKey: 'x'.repeat(130 * 1024) })
+      ).status,
+    ).toBe(413);
+    const output = logs.join('');
+    expect(output).not.toContain(secret);
+    expect(output).not.toContain(user.authKey);
+    expect(output).not.toContain(user.cookie);
+    expect(output).not.toContain('DROP TABLE');
+    expect(output).toContain('"event":"request"');
+  });
+
+  it('usa cookie seguro e armazena somente o hash do token', async () => {
+    const user = await createUser(`${randomUUID()}@example.com`);
+    const login = await supertest(app)
+      .post('/api/auth/login')
+      .set(header)
+      .send({ email: user.email, authKey: user.authKey });
+    const cookie = login.headers['set-cookie'][0] as string;
+    expect(cookie).toContain('HttpOnly');
+    expect(cookie).toContain('Secure');
+    expect(cookie).toContain('SameSite=Strict');
+    expect(cookie).toContain('Path=/api');
+    const rows = (await pool.query('SELECT token_hash FROM sessions WHERE user_id = $1', [user.id]))
+      .rows;
+    for (const row of rows) {
+      expect(row.token_hash).toHaveLength(32);
+      expect(row.token_hash.toString()).not.toContain(cookie.split(';')[0].split('=')[1]);
+    }
+  });
+
   it('preserva o contrato de prelogin, saúde e proteção das rotas', async () => {
     expect((await supertest(app).get('/api/health')).body).toEqual({ status: 'ok' });
     expect((await supertest(app).get('/api/vault/items')).status).toBe(401);
@@ -210,7 +323,12 @@ describe('API e limites de autorização', () => {
       .post('/api/auth/login')
       .set(header)
       .send({ email: user.email, authKey: user.authKey });
-    expect(locked.status).toBe(429);
+    expect(locked.status).toBe(401);
+    const unknown = await supertest(app)
+      .post('/api/auth/login')
+      .set(header)
+      .send({ email: `${randomUUID()}@example.com`, authKey: fakeKey() });
+    expect(locked.body).toEqual(unknown.body);
     expect((await supertest(app).get('/api/auth/me').set('Cookie', user.cookie)).status).toBe(200);
     expect(
       (await supertest(app).post('/api/auth/logout').set(header).set('Cookie', user.cookie)).status,

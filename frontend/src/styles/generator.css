@@ -110,3 +110,37 @@
 .option-row input:checked:before {
   transform: translateX(15px);
 }
+.generator-dialog {
+  width: min(960px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  border: 1px solid var(--mist);
+  border-radius: 24px;
+  padding: 24px;
+  background: var(--ivory);
+  color: var(--charcoal);
+}
+.generator-dialog::backdrop {
+  background: #222b3999;
+}
+.generator-dialog .panel-head {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.generated-password {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.generator-options input[type='range'] {
+  width: 100%;
+  min-height: 40px;
+}
+@media (max-width: 550px) {
+  .generator-dialog {
+    padding: 12px;
+  }
+  .generator-actions {
+    flex-wrap: wrap;
+  }
+}

@@ -9,7 +9,7 @@ import { errorText } from '../../utils/errors';
 import { GuestEntry } from './GuestEntry';
 
 export function Login() {
-  const { login } = useSession();
+  const { login, sessionNotice, logoutFailed, logout } = useSession();
   const navigate = useNavigate();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -30,6 +30,12 @@ export function Login() {
   };
   return (
     <AuthShell title="Bem-vindo de volta" subtitle="Seu cofre está a uma senha de distância.">
+      {sessionNotice && <Alert kind={logoutFailed ? 'error' : 'success'}>{sessionNotice}</Alert>}
+      {logoutFailed && (
+        <button className="button secondary full" onClick={() => void logout()}>
+          Tentar encerrar sessão
+        </button>
+      )}
       <form onSubmit={submit} className="form-stack">
         <label>
           E-mail
