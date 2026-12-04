@@ -136,23 +136,25 @@ export function FlowNode({
   );
 }
 
-/** Seta vertical com a operação criptográfica no meio. */
+/** Seta com a operação criptográfica no meio. */
 export function Connector({
   area,
   label,
   detail,
   dashed = false,
-  up = false,
+  reverse = false,
+  horizontal = false,
 }: {
   area: string;
   label?: ReactNode;
   detail?: ReactNode;
   dashed?: boolean;
-  up?: boolean;
+  reverse?: boolean;
+  horizontal?: boolean;
 }) {
   return (
     <div
-      className={`flow-connector ${dashed ? 'dashed' : ''} ${up ? 'up' : ''}`}
+      className={`flow-connector ${horizontal ? 'horizontal' : ''} ${dashed ? 'dashed' : ''} ${reverse ? 'reverse' : ''}`}
       data-area={area}
       aria-hidden={!label}
     >
@@ -170,8 +172,11 @@ export function Connector({
 export function Fork({ area, label, detail }: { area: string; label: string; detail: string }) {
   return (
     <div className="flow-fork" data-area={area}>
-      <svg viewBox="0 0 200 60" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M100 0 V28 H50 V60 M100 28 H150 V60" vectorEffect="non-scaling-stroke" />
+      <svg viewBox="0 0 100 200" preserveAspectRatio="none" aria-hidden="true">
+        <path
+          d="M0 100 H50 M50 50 V150 M50 50 H100 M50 150 H100"
+          vectorEffect="non-scaling-stroke"
+        />
       </svg>
       <span className="op-chip">
         <strong>{label}</strong>
